@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>업체 작업 관리</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body { -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif; }
+    #signaturePad { touch-action: none; background: #fff; }
+    .fade-in { animation: fadeIn .2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: translateY(0);} }
+    .spinner {
+      width: 38px; height: 38px;
+      border: 4px solid #dbeafe;
+      border-top-color: #2563eb;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-lg">H</div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-800">업체 작업 관리</h1>
+          <p class="text-xs text-slate-500">Hospital Vendor Task System</p>
+        </div>
+      </div>
+      <button id="refreshBtn" class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-blue-600 hover:bg-blue-50 active:bg-blue-100 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+        <span class="text-sm font-medium">새로고침</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="max-w-5xl mx-auto px-4 py-6">
+    <div id="loading" class="flex flex-col items-center justify-center py-20">
+      <div class="spinner"></div>
+      <p class="mt-4 text-sm text-slate-500">작업 목록을 불러오는 중...</p>
+    </div>
+
+    <div id="error" class="hidden bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-sm"></div>
+
+    <div id="empty" class="hidden text-center py-20">
+      <div class="inline-flex w-16 h-16 rounded-full bg-blue-50 items-center justify-center mb-3">
+        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      </div>
+      <p class="text-slate-600 font-medium">처리할 작업이 없습니다</p>
+      <p class="text-xs text-slate-400 mt-1">모든 작업이 완료되었거나 등록된 작업이 없습니다.</p>
+    </div>
+
+    <div id="cardGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </main>
+
+  <!-- Modal -->
+  <div id="modal" class="hidden fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[92vh] overflow-y-auto fade-in">
+      <div class="sticky top-0 bg-white border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+        <div class="pr-2">
+          <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight" id="modalItem">항목</h2>
+          <p class="text-sm text-slate-500 mt-0.5"><span id="modalCompany">업체명</span> · <span class="text-blue-600 font-medium" id="modalCategory">카테고리</span></p>
+        </div>
+        <button id="closeModal" class="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-2">작업 내용 <span class="text-red-500">*</span></label>
+          <textarea id="contentInput" rows="4" placeholder="수행한 작업 내용을 입력하세요"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"></textarea>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="block text-sm font-semibold text-slate-700">담당자 서명 <span class="text-red-500">*</span></label>
+            <button id="clearSignature" class="text-xs text-slate-500 hover:text-blue-600 font-medium">지우기</button>
+          </div>
+          <div class="border-2 border-dashed border-blue-200 rounded-xl bg-white overflow-hidden">
+            <canvas id="signaturePad" class="block w-full" style="height: 220px;"></canvas>
+          </div>
+          <p class="text-xs text-slate-400 mt-1.5">위 영역에 손가락 또는 마우스로 서명해 주세요.</p>
+        </div>
+      </div>
+
+      <div class="sticky bottom-0 bg-white border-t border-slate-100 px-5 py-4 flex gap-2">
+        <button id="cancelBtn" class="flex-1 py-3 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">취소</button>
+        <button id="saveBtn" class="flex-[2] py-3 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 active:bg-blue-800 disabled:bg-blue-300">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white text-sm font-medium px-5 py-3 rounded-full shadow-lg">
+    기록 완료
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwiFJ-mdbt9UlCBJb0sb344eSQy3Xtae3k8V5ui-WJumh8uPgs-7DbR67wiGHoT6XAo/exec"
+    const loadingEl = document.getElementById("loading");
+    const errorEl = document.getElementById("error");
+    const emptyEl = document.getElementById("empty");
+    const gridEl = document.getElementById("cardGrid");
+    const refreshBtn = document.getElementById("refreshBtn");
+
+    const modal = document.getElementById("modal");
+    const modalItem = document.getElementById("modalItem");
+    const modalCompany = document.getElementById("modalCompany");
+    const modalCategory = document.getElementById("modalCategory");
+    const contentInput = document.getElementById("contentInput");
+    const closeModalBtn = document.getElementById("closeModal");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const saveBtn = document.getElementById("saveBtn");
+    const clearSigBtn = document.getElementById("clearSignature");
+    const canvas = document.getElementById("signaturePad");
+    const ctx = canvas.getContext("2d");
+    const toast = document.getElementById("toast");
+
+    let currentTask = null;
+    let currentCardEl = null;
+    let hasSignature = false;
+
+    // ---------- Task Loading ----------
+    async function loadTasks() {
+      loadingEl.classList.remove("hidden");
+      errorEl.classList.add("hidden");
+      emptyEl.classList.add("hidden");
+      gridEl.innerHTML = "";
+
+      try {
+        const res = await fetch(SCRIPT_URL, { method: "GET", redirect: "follow" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : (data.tasks || data.data || []);
+        const pending = list.filter(t => (t.status || t.Status || "") !== "완료");
+
+        loadingEl.classList.add("hidden");
+        if (pending.length === 0) {
+          emptyEl.classList.remove("hidden");
+          return;
+        }
+        // 디버그: 시트에서 받아온 첫 레코드의 키 목록 확인 (ID 필드 존재 여부 체크용)
+        if (pending[0]) console.log("[GET 첫 레코드 키]", Object.keys(pending[0]), "→ ID 값:", pending[0].ID);
+        pending.forEach(renderCard);
+      } catch (err) {
+        loadingEl.classList.add("hidden");
+        errorEl.classList.remove("hidden");
+        errorEl.textContent = "작업 목록을 불러오지 못했습니다: " + err.message;
+      }
+    }
+
+    function pickId(task) {
+      // 시트 헤더가 'ID'이므로 대소문자 정확히 일치시켜 조회
+      if (task && task.ID !== undefined && task.ID !== null && String(task.ID).trim() !== "") {
+        return String(task.ID).trim();
+      }
+      return "";
+    }
+
+    function renderCard(task) {
+      const id = pickId(task);
+      const company = task.company || task.Company || task.업체 || task.업체명 || "이름 없음";
+      const category = task.category || task.Category || task.카테고리 || task.구분 || "일반";
+      const item = task.item || task.Item || task.항목 || task.작업 || task.task || "작업";
+      const status = task.status || task.Status || "대기";
+      const memo = task.memo || task.note || task.비고 || task.내용 || "";
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.dataset.id = id;
+      card.className = "text-left bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-400 hover:shadow-md active:scale-[0.99] transition group";
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+          <span class="inline-block text-xs font-semibold text-blue-600 bg-blue-50 rounded-full px-2.5 py-0.5">${escapeHtml(category)}</span>
+          <span class="text-xs text-slate-400">${escapeHtml(status)}</span>
+        </div>
+        <h3 class="text-xl font-extrabold text-slate-900 leading-snug mb-1.5 group-hover:text-blue-700">${escapeHtml(item)}</h3>
+        <p class="text-sm font-medium text-slate-500">${escapeHtml(company)}</p>
+        ${memo ? `<p class="text-xs text-slate-400 line-clamp-2 mt-2">${escapeHtml(memo)}</p>` : ""}
+        <div class="mt-4 flex items-center text-xs text-blue-600 font-semibold">
+          작업 기록하기
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="ml-1"><path d="m9 18 6-6-6-6"/></svg>
+        </div>
+      `;
+      card.addEventListener("click", () => openModal(task, card, { id, company, category, item }));
+      gridEl.appendChild(card);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+    }
+
+    // ---------- Modal ----------
+    function openModal(task, cardEl, info) {
+      currentTask = task;
+      currentCardEl = cardEl;
+      modalItem.textContent = info.item;
+      modalCompany.textContent = info.company;
+      modalCategory.textContent = info.category;
+      modal.dataset.id = info.id || "";
+      contentInput.value = "";
+      modal.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+      // Initialize canvas after it becomes visible (for correct sizing)
+      requestAnimationFrame(() => {
+        initCanvas();
+        clearSignature();
+      });
+    }
+
+    function closeModal() {
+      modal.classList.add("hidden");
+      document.body.style.overflow = "";
+      currentTask = null;
+      currentCardEl = null;
+    }
+
+    closeModalBtn.addEventListener("click", closeModal);
+    cancelBtn.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+    // ---------- Signature Pad ----------
+    let drawing = false;
+    let lastX = 0, lastY = 0;
+
+    function initCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.scale(dpr, dpr);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2.4;
+    }
+
+    function clearSignature() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      hasSignature = false;
+    }
+    clearSigBtn.addEventListener("click", clearSignature);
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      drawing = true;
+      const p = getPos(e);
+      lastX = p.x; lastY = p.y;
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(lastX + 0.01, lastY + 0.01);
+      ctx.stroke();
+      hasSignature = true;
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drawing) return;
+      e.preventDefault();
+      const p = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      lastX = p.x; lastY = p.y;
+    });
+    const endDraw = (e) => {
+      if (!drawing) return;
+      drawing = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    canvas.addEventListener("pointerup", endDraw);
+    canvas.addEventListener("pointercancel", endDraw);
+    canvas.addEventListener("pointerleave", endDraw);
+
+    // ---------- Save ----------
+    saveBtn.addEventListener("click", async () => {
+      const content = contentInput.value.trim();
+      if (!content) { alert("작업 내용을 입력해 주세요."); contentInput.focus(); return; }
+      if (!hasSignature) { alert("서명을 입력해 주세요."); return; }
+
+      // 시트 헤더가 'ID' (대문자)이므로 currentTask.ID를 대소문자 정확히 일치해서 사용
+      const taskId = pickId(currentTask || {});
+      console.log("전송되는 ID:", taskId);
+      console.log("[currentTask 전체]", currentTask);
+
+      if (!taskId) {
+        alert("작업 ID를 찾을 수 없습니다. 시트의 'ID' 열(대문자)을 확인해 주세요.");
+        return;
+      }
+
+      // id를 반드시 첫 번째 키로 배치 — 앱스크립트의 data.id 와 키 이름 일치
+      const payload = {
+        id: taskId,
+        company: modalCompany.textContent,
+        category: modalCategory.textContent,
+        item: modalItem.textContent,
+        content: content,
+        signature: canvas.toDataURL("image/png"),
+        timestamp: new Date().toISOString()
+      };
+      console.log("[POST payload]", { ...payload, signature: "(omitted)" });
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = "저장 중...";
+      try {
+        const bodyStr = JSON.stringify(payload);
+        console.log("[POST body 문자열 시작부분]", bodyStr.substring(0, 200));
+
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: bodyStr
+        });
+
+        const respText = await res.text();
+        console.log("[응답 status]", res.status);
+        console.log("[응답 본문]", respText);
+
+        if (!res.ok) throw new Error("HTTP " + res.status + " - " + respText.substring(0, 200));
+
+        // Apps Script가 JSON을 반환하면 파싱해서 성공 여부 확인
+        let respJson = null;
+        try { respJson = JSON.parse(respText); } catch (_) {}
+        if (respJson && respJson.ok === false) {
+          throw new Error("Apps Script 오류: " + (respJson.error || "unknown"));
+        }
+
+        // Remove card
+        if (currentCardEl && currentCardEl.parentNode) {
+          currentCardEl.parentNode.removeChild(currentCardEl);
+        }
+        if (gridEl.children.length === 0) {
+          emptyEl.classList.remove("hidden");
+        }
+        closeModal();
+        showToast("기록 완료 (ID: " + taskId + ")");
+      } catch (err) {
+        console.error("[저장 실패 상세]", err);
+        alert("저장 실패: " + err.message + "\n\n개발자 도구(F12) > Console 탭에서 상세 로그를 확인해 주세요.");
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "저장";
+      }
+    });
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.remove("hidden");
+      setTimeout(() => toast.classList.add("hidden"), 2500);
+    }
+
+    refreshBtn.addEventListener("click", loadTasks);
+    loadTasks();
+  </script>
+</body>
+</html>
